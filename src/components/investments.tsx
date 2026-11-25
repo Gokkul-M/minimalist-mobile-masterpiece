@@ -50,9 +50,11 @@ export function InvestmentsPage() {
 
   const refresh = useCallback(async (quiet = false) => {
     const day0 = todayKey();
-    useLedger.getState().set({ holdings: useLedger.getState().holdings.map(h => { if (!isFixed(h.kind) || !h.rate) return h; const v = fixedValue(h); return { ...h, currentValue: v, priceAt: new Date().toISOString(), valuations: [...(h.valuations ?? []).filter(x => x.date !== day0), { date: day0, value: v }] }; }) });
+    useLedger.getState().set({ holdings: useLedger.getState().holdings.map(h => { if (!isFixed(h.kind) || !h.rate) return h; const v = fixedValue(h); if (v === h.currentValue && h.valuations?.some(x => x.date === day0)) return h; return { ...h, currentValue: v, priceAt: new Date().toISOString(), valuations: [...(h.valuations ?? []).filter(x => x.date !== day0), { date: day0, value: v }] }; }) });
     const hs = useLedger.getState().holdings.filter(h => h.symbol);
     if (!hs.length) return;
+    // Background refreshes skip hidden tabs and offline devices; a manual refresh always tries.
+    if (quiet && (document.visibilityState === 'hidden' || !navigator.onLine)) return;
     setLoading(true);
     try {
       const { quotes, at } = await getQuotes({ data: { symbols: hs.map(h => h.symbol!), currency } });
@@ -61,19 +63,20 @@ export function InvestmentsPage() {
         const q = h.symbol ? quotes[h.symbol.toUpperCase()] : undefined;
         if (!h.symbol) return h; if (!q) { failed++; return h; }
         const v = Math.round(q.price * h.qty * 100) / 100;
+        if (v === h.currentValue && q.price === h.lastPrice && h.valuations?.some(x => x.date === day)) return h;
         return { ...h, currentValue: v, lastPrice: q.price, priceCurrency: q.nativeCurrency, priceAt: at, valuations: [...(h.valuations ?? []).filter(x => x.date !== day), { date: day, value: v }] };
       }) });
       setLastAt(at);
-      if (!quiet) failed ? toast.error(`${failed} symbol${failed > 1 ? 's' : ''} could not be priced`) : toast.success('Prices updated');
+      if (!quiet) { if (failed) toast.error(`${failed} symbol${failed > 1 ? 's' : ''} could not be priced`); else toast.success('Prices updated'); }
     } catch { if (!quiet) toast.error('Could not reach the price service'); }
     finally { setLoading(false); }
   }, [currency]);
 
-  useEffect(() => { void refresh(true); const t = setInterval(() => void refresh(true), 15000); return () => clearInterval(t); }, [refresh]);
-  const [metals, setMetals] = useState<{ gold?: number; silver?: number }>({});
-  useEffect(() => { const load = () => void getQuotes({ data: { symbols: ['GOLD-G', 'SILVER-G'], currency } }).then((r: any) => { const q = r?.quotes ?? r ?? {}; setMetals({ gold: q['GOLD-G']?.price, silver: q['SILVER-G']?.price }); }).catch(() => {}); load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [currency]);
+  useEffect(() => { void refresh(true); const t = setInterval(() => void refresh(true), 60000); return () => clearInterval(t); }, [refresh]);
+  const [metals, setMetals] = useState<{ gold?: number | undefined; silver?: number | undefined }>({});
+  useEffect(() => { const load = () => { if (document.visibilityState === 'hidden' || !navigator.onLine) return; void getQuotes({ data: { symbols: ['GOLD-G', 'SILVER-G'], currency } }).then((r) => { const q = r?.quotes ?? {}; setMetals({ gold: q['GOLD-G']?.price, silver: q['SILVER-G']?.price }); }).catch(() => {}); }; load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, [currency]);
 
-  const lookup = async () => { if (!name.trim()) return; const r = await searchSymbols({ data: { q: name.trim(), kind } }); setResults(r); if (!r.length) toast('No matching ticker found'); };
+  const lookup = async () => { if (!name.trim()) return; try { const r = await searchSymbols({ data: { q: name.trim(), kind } }); setResults(r); if (!r.length) toast('No matching ticker found'); } catch { toast.error('Ticker search is unavailable right now. You can still type a symbol.'); } };
 
   const add = async () => {
     const fixed = isFixed(kind); const q = fixed ? 1 : Number(qty), b = Number(buy); const nm = name.trim() || (METAL[kind] ? kind : '');
@@ -111,9 +114,9 @@ export function InvestmentsPage() {
         <div className="flex justify-between gap-2"><div className="min-w-0"><p className="font-medium truncate">{h.name}{h.symbol && <span className="ml-2 text-xs rounded-full bg-secondary px-2 py-0.5">{h.symbol}</span>}</p><p className="text-xs text-muted-foreground">{h.kind} · {h.qty} @ {money(h.buyPrice, currency)}{h.lastPrice ? ` · now ${money(h.lastPrice, currency)}` : ''}</p>{(h.symbol || (isFixed(h.kind) && !!h.rate)) && <p className="text-[11px] text-positive flex items-center gap-1 mt-0.5"><span className="w-1.5 h-1.5 rounded-full bg-positive" /> Live{h.priceAt ? ` · ${format(new Date(h.priceAt), 'HH:mm')}` : ''}</p>}</div>
           <div className="text-right shrink-0"><p className="font-semibold">{money(h.currentValue, currency)}</p><p className={`text-xs ${pl >= 0 ? 'text-positive' : 'text-destructive'}`}>{pl >= 0 ? '+' : ''}{money(pl, currency)}</p></div></div>
         <div className="flex gap-2 mt-3">
-          {!h.symbol && !isFixed(h.kind) && <Button size="sm" variant="secondary" className="pill" onClick={() => { const n = prompt('Updated total value', String(h.currentValue)); if (n !== null && Number(n) >= 0) s.set({ holdings: s.holdings.map(x => x.id === h.id ? { ...x, currentValue: Number(n), valuations: [...(x.valuations ?? []).filter(v => v.date !== todayKey()), { date: todayKey(), value: Number(n) }] } : x) }); }}><Pencil size={14} /> Update value</Button>}
+          {!h.symbol && !isFixed(h.kind) && <Button size="sm" variant="secondary" className="pill" onClick={() => { const n = prompt('Updated total value', String(h.currentValue)); if (n !== null && n.trim() !== '' && Number.isFinite(Number(n)) && Number(n) >= 0) s.set({ holdings: s.holdings.map(x => x.id === h.id ? { ...x, currentValue: Number(n), valuations: [...(x.valuations ?? []).filter(v => v.date !== todayKey()), { date: todayKey(), value: Number(n) }] } : x) }); }}><Pencil size={14} /> Update value</Button>}
           {!isFixed(h.kind) && !METAL[h.kind] && <Button size="sm" variant="secondary" className="pill" onClick={() => { const sym = prompt('Ticker symbol for live price (e.g. AAPL, RELIANCE.NS, BTC-USD). Leave empty to remove.', h.symbol ?? ''); if (sym !== null) { s.set({ holdings: s.holdings.map(x => x.id === h.id ? { ...x, symbol: sym.trim().toUpperCase() || undefined } : x) }); void refresh(); } }}><TrendingUp size={14} /> {h.symbol ? 'Change symbol' : 'Live price'}</Button>}
-          <Button size="sm" variant="ghost" className="pill" aria-label={`Delete ${h.name}`} onClick={() => s.set({ holdings: s.holdings.filter(x => x.id !== h.id) })}><Trash2 size={14} /></Button>
+          <Button size="sm" variant="ghost" className="pill" aria-label={`Delete ${h.name}`} onClick={() => { if (!confirm(`Delete ${h.name}?`)) return; const prev = s.holdings; s.set({ holdings: s.holdings.filter(x => x.id !== h.id) }); toast('Holding deleted', { action: { label: 'Undo', onClick: () => useLedger.getState().set({ holdings: prev }) } }); }}><Trash2 size={14} /></Button>
         </div></div>; }) : <p className="text-sm text-muted-foreground py-4 text-center">No holdings yet.</p>}
     </div>
 

@@ -14,3 +14,5 @@
 - Keep category icon choices as icon keys in the store (categoryIcons) resolved via src/lib/category-icons.ts; keys stay serializable for cloud sync.
 - Read receipts and UPI screenshots with on-device OCR (tesseract.js, lazy-loaded); no server or AI call is needed.
 - Keep savings contribution editing in a focused component and update the linked entry and goal total in one store change; this keeps saved balances and transaction history consistent.
+- Track deleted record ids in the store (deletedIds) and merge cloud copies by id with those tombstones; mark unsynced device edits so they win at the next sync, and never push a cleared or different-account store over a user's cloud document.
+- Store dates as local yyyy-MM-dd via localDate() (never toISOString().slice), and keep JSON backups covering every user-entered store field through src/lib/backup.ts.

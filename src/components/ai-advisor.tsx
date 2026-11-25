@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { useLedger } from '@/store/ledger';
 import { getAdvice } from '@/lib/advisor.functions';
+import { localAdvice } from '@/lib/local-advice';
+import { toast } from 'sonner';
 import { safeToSpendHistory } from '@/lib/safe-to-spend';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -16,6 +18,12 @@ export function AiAdvisor() {
   const ask = async () => {
     if (concern.trim().length < 3) return;
     setLoading(true); setError(''); setAdvice('');
+    // When the AI coach is unavailable, answer from the user's own numbers on the device.
+    const fallback = (reason: string) => {
+      const tips = localAdvice({ entries: s.entries, goals: s.goals, budgets: s.budgets, globalCap: s.globalCap, rollover: s.rollover, monthlyIncome: s.monthlyIncome, currency: s.profile?.currency || 'USD', concern: concern.trim() });
+      setAdvice(tips.map((t) => `- ${t}`).join('\n'));
+      toast(`${reason} Showing suggestions from your own records.`);
+    };
     const cur = s.profile?.currency || 'USD';
     const since = new Date(); since.setDate(since.getDate() - 90);
     const recent = s.entries.filter((e) => new Date(e.date) >= since);
@@ -35,8 +43,8 @@ export function AiAdvisor() {
     ].join('\n');
     try {
       const r = await getAdvice({ data: { concern: concern.trim(), summary } });
-      if (r.ok) setAdvice(r.text); else setError(r.error);
-    } catch { setError('Could not get advice right now.'); }
+      if (r.ok) setAdvice(r.text); else fallback(r.error);
+    } catch { fallback(navigator.onLine ? 'Could not get advice right now.' : 'You are offline.'); }
     setLoading(false);
   };
 

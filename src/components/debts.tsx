@@ -3,10 +3,10 @@ import { addMonths, differenceInCalendarDays, format } from 'date-fns';
 import { toast } from 'sonner';
 import { CalendarClock, CalendarPlus, Check, ChevronDown, History, Pencil, Trash2, Undo2, X, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { money, useLedger, type Borrow, type Loan, type Payment } from '@/store/ledger';
+import { localDate, money, useLedger, type Borrow, type Loan, type Payment } from '@/store/ledger';
 
 const uid = () => crypto.randomUUID();
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localDate();
 const fmtDay = (d: string) => format(new Date(`${d}T12:00:00`), 'MMM d, yyyy');
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: string | undefined }) {
@@ -52,13 +52,23 @@ export function BorrowsPage() {
   const repay = () => {
     const b = repayFor; if (!b) return; const left = b.amount - b.repaid;
     const n = Math.min(Number(repayAmt || left), left); if (!(n > 0)) { toast.error('Enter an amount'); return; }
-    update(b.id, { repaid: b.repaid + n, history: [...(b.history ?? []), { date: repayDate, amount: n }] });
-    s.addEntry({ title: `Repaid ${b.person}`, amount: n, type: 'transfer', category: 'Other', date: repayDate, note: 'Borrow repayment' });
+    const entryId = uid();
+    const st = useLedger.getState();
+    st.set({
+      borrows: st.borrows.map((x) => (x.id === b.id ? { ...x, repaid: x.repaid + n, history: [...(x.history ?? []), { date: repayDate, amount: n, entryId }] } : x)),
+      entries: [{ id: entryId, title: `Repaid ${b.person}`, amount: n, type: 'transfer', category: 'Other', date: repayDate, note: 'Borrow repayment' }, ...st.entries],
+    });
     toast.success(n >= left ? `${b.person} fully repaid` : 'Repayment recorded'); setRepayFor(null); setRepayAmt('');
   };
   const undo = (b: Borrow) => {
     const last = b.history?.at(-1); if (!last) return;
-    update(b.id, { repaid: Math.max(0, b.repaid - last.amount), history: b.history?.slice(0, -1) }); toast('Last repayment undone');
+    const st = useLedger.getState();
+    // Also remove the transaction the repayment created, so the ledger matches the borrow.
+    st.set({
+      borrows: st.borrows.map((x) => (x.id === b.id ? { ...x, repaid: Math.max(0, x.repaid - last.amount), history: x.history?.slice(0, -1) } : x)),
+      entries: last.entryId ? st.entries.filter((e) => e.id !== last.entryId) : st.entries,
+    });
+    toast('Last repayment undone');
   };
   const months = [...new Set(open.map(b => b.dueMonth))].sort();
 
@@ -121,10 +131,11 @@ export function loanMath(l: Loan, extra = 0) {
 }
 /** Standard EMI for principal p, annual rate, n months. */
 export const calcEmi = (p: number, rate: number, n: number) => { const r = rate / 1200; return !n ? 0 : r ? (p * r * (1 + r) ** n) / ((1 + r) ** n - 1) : p / n; };
-function nextEmi(day: number) {
-  const now = new Date(); const d = new Date(now.getFullYear(), now.getMonth(), Math.min(day, 28));
-  if (d < new Date(now.getFullYear(), now.getMonth(), now.getDate())) d.setMonth(d.getMonth() + 1);
-  return d;
+/** Next EMI date on or after today; a 29th–31st EMI day falls on the last day of shorter months. */
+export function nextEmi(day: number, now = new Date()) {
+  const onDay = (y: number, m: number) => new Date(y, m, Math.min(Math.max(1, day), new Date(y, m + 1, 0).getDate()));
+  const d = onDay(now.getFullYear(), now.getMonth());
+  return d < new Date(now.getFullYear(), now.getMonth(), now.getDate()) ? onDay(now.getFullYear(), now.getMonth() + 1) : d;
 }
 
 type LoanForm = { name: string; lender: string; principal: string; rate: string; emi: string; tenure: string; emiDay: string; startDate: string; paidEmis: string };
@@ -153,14 +164,26 @@ export function LoansPage() {
     setForm(null); setEditId(null);
   };
   const payEmi = (l: Loan) => {
-    update(l.id, { paidEmis: l.paidEmis + 1, history: [...(l.history ?? []), { date: today(), amount: l.emi, note: 'EMI' }] });
-    s.addEntry({ title: `${l.name} EMI`, amount: l.emi, type: 'expense', category: 'Bills', date: today(), note: 'Loan EMI' });
+    // The final EMI only needs to clear what is left (balance plus that month's interest).
+    const payoff = loanMath(l).balance * (1 + l.rate / 1200);
+    const amount = Math.round(Math.min(l.emi, payoff) * 100) / 100;
+    const entryId = uid();
+    const st = useLedger.getState();
+    st.set({
+      loans: st.loans.map((x) => (x.id === l.id ? { ...x, paidEmis: x.paidEmis + 1, history: [...(x.history ?? []), { date: today(), amount, note: 'EMI', entryId }] } : x)),
+      entries: [{ id: entryId, title: `${l.name} EMI`, amount, type: 'expense', category: 'Bills', date: today(), note: 'Loan EMI' }, ...st.entries],
+    });
     toast.success('EMI recorded');
   };
   const undoEmi = (l: Loan) => {
     const last = l.history?.at(-1);
     if (!last || last.note !== 'EMI' || l.paidEmis < 1) { toast.error('Only the last EMI can be undone'); return; }
-    update(l.id, { paidEmis: l.paidEmis - 1, history: l.history?.slice(0, -1) }); toast('Last EMI undone');
+    const st = useLedger.getState();
+    st.set({
+      loans: st.loans.map((x) => (x.id === l.id ? { ...x, paidEmis: x.paidEmis - 1, history: x.history?.slice(0, -1) } : x)),
+      entries: last.entryId ? st.entries.filter((e) => e.id !== last.entryId) : st.entries,
+    });
+    toast('Last EMI undone');
   };
   const prepay = () => {
     const l = prepayFor; if (!l) return; const { balance, n } = loanMath(l); const amt = Math.min(Number(prepayAmt), balance);

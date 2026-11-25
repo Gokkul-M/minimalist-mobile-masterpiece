@@ -15,6 +15,8 @@ export default defineConfig({
       filename: "sw.js",
       manifest: false,
       devOptions: { enabled: false },
+      // TanStack Start + Nitro emits the client bundle to .output/public; write the worker there so it is served at /sw.js.
+      outDir: ".output/public",
       workbox: {
         navigateFallback: null,
         runtimeCaching: [

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { Camera, ImageUp, Loader2, X } from 'lucide-react';
@@ -8,12 +8,16 @@ import { allCategories, useLedger, type PayMethod } from '@/store/ledger';
 type Draft = { title: string; amount: string; category: string; method: PayMethod; date: string };
 
 /** Pull amount, payee, date and payment method out of OCR text from a UPI screenshot or receipt. */
-function parseReceipt(text: string, cats: string[]): Omit<Draft, 'category'> & { category: string } {
+export function parseReceipt(text: string, cats: string[]): Omit<Draft, 'category'> & { category: string } {
   const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
   const num = (s: string) => Number(s.replace(/,/g, ''));
   let amount = 0;
+  // Prefer the bill's final figure: grand total, then the last non-subtotal "total", then any keyed amount.
+  const money = String.raw`\s*:?\s*(?:₹|rs\.?|inr)?\s*([\d,]+(?:\.\d{1,2})?)`;
+  const last = (re: RegExp) => { const m = [...text.matchAll(re)].at(-1)?.[1]; return m ? num(m) : 0; };
+  amount = last(new RegExp(`grand\\s*total${money}`, 'gi')) || last(new RegExp(`(?<!sub\\s?)total${money}`, 'gi'));
   const keyed = text.match(/(?:₹|rs\.?|inr|total|amount|paid|grand total)\s*:?\s*([\d,]+(?:\.\d{1,2})?)/i);
-  if (keyed?.[1]) amount = num(keyed[1]);
+  if (!amount && keyed?.[1]) amount = num(keyed[1]);
   if (!amount) {
     const all = [...text.matchAll(/(?<![\d/:-])(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d{1,6}\.\d{1,2}|\d{1,6})(?![\d/:-])/g)].map(m => num(m[1] ?? '0')).filter(n => n > 0 && n < 1e7 && !(n >= 1900 && n <= 2100));
     amount = all.length ? Math.max(...all) : 0;
@@ -34,6 +38,9 @@ export function ReceiptScan({ onClose }: { onClose: () => void }) {
   const s = useLedger(); const cats = allCategories(s);
   const [busy, setBusy] = useState(false); const [progress, setProgress] = useState(0);
   const [preview, setPreview] = useState<string | null>(null); const [draft, setDraft] = useState<Draft | null>(null);
+
+  // Release each preview image's memory when it is replaced or the scanner closes.
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
   const read = async (file: File) => {
     setPreview(URL.createObjectURL(file)); setBusy(true); setProgress(0); setDraft(null);

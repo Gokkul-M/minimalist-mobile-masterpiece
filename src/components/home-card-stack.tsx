@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { money } from '@/store/ledger';
 
@@ -30,15 +30,27 @@ export function HomeCardStack({ name, currency, spent, saved, investments, netWo
     setActive(current => (current + direction + cards.length) % cards.length);
   }
 
+  // React attaches wheel listeners as passive, so preventDefault there cannot stop the page scrolling.
+  const box = useRef<HTMLDivElement>(null);
+  const rotateRef = useRef(rotate);
+  rotateRef.current = rotate;
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      if (Math.abs(event.deltaY) > 4) rotateRef.current(event.deltaY > 0 ? 1 : -1);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+
   return <div
+    ref={box}
     className="relative mx-auto mt-9 h-[164px] max-w-[380px] select-none touch-none"
     role="region"
     aria-label="Your money cards"
     tabIndex={0}
-    onWheel={event => {
-      event.preventDefault();
-      if (Math.abs(event.deltaY) > 4) rotate(event.deltaY > 0 ? 1 : -1);
-    }}
     onTouchStart={event => { touchStart.current = event.touches[0]?.clientY ?? null; }}
     onTouchEnd={event => {
       const end = event.changedTouches[0]?.clientY;

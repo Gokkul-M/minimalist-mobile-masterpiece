@@ -3,7 +3,7 @@ import jsQR from 'jsqr';
 import { toast } from 'sonner';
 import { ArrowLeft, Check, ImageUp, QrCode, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { allCategories, money, useLedger } from '@/store/ledger';
+import { allCategories, localDate, money, useLedger } from '@/store/ledger';
 
 type Payee = { raw: string; pa: string; pn: string; params: URLSearchParams };
 type Step = 'scan' | 'amount' | 'category' | 'confirm';
@@ -97,7 +97,7 @@ export function ScanPay({ onClose }: { onClose: () => void }) {
 
   const finish = (ok: boolean) => {
     if (ok && payee) {
-      s.addEntry({ title: payee.pn, amount: Number(amount), type: 'expense', category, date: new Date().toISOString().slice(0, 10), note: `QR payment · ${payee.pa}` });
+      s.addEntry({ title: payee.pn, amount: Number(amount), type: 'expense', category, date: localDate(), note: `QR payment · ${payee.pa}` });
       toast.success('Payment added to transactions');
     } else toast('Payment not recorded');
     onClose();

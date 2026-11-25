@@ -1,15 +1,9 @@
 import { differenceInCalendarDays, format } from 'date-fns';
 import { toast } from 'sonner';
-import { useLedger, money, monthEntries } from '@/store/ledger';
-import { loanMath } from '@/components/debts';
+import { useLedger, money, monthEntries, effectiveCap } from '@/store/ledger';
+import { loanMath, nextEmi } from '@/components/debts';
 
 type Reminder = { key: string; title: string; body: string };
-
-function nextEmi(day: number) {
-  const now = new Date(); const d = new Date(now.getFullYear(), now.getMonth(), Math.min(day, 28));
-  if (d < new Date(now.getFullYear(), now.getMonth(), now.getDate())) d.setMonth(d.getMonth() + 1);
-  return d;
-}
 
 export function collectReminders(): Reminder[] {
   const s = useLedger.getState(); const cur = s.profile?.currency || 'USD'; const today = new Date(); const out: Reminder[] = [];
@@ -34,9 +28,10 @@ export function collectReminders(): Reminder[] {
     const used = spent.filter(e => e.category === cat).reduce((a, e) => a + e.amount, 0); const pct = used / limit;
     if (pct >= 0.8) out.push({ key: `budget-${cat}-${month}-${pct >= 1 ? 100 : 80}`, title: pct >= 1 ? `${cat} budget exceeded` : `${cat} budget ${Math.round(pct * 100)}% used`, body: `${money(used, cur)} of ${money(limit, cur)}` });
   }
-  if (s.globalCap) {
-    const used = spent.reduce((a, e) => a + e.amount, 0); const pct = used / s.globalCap;
-    if (pct >= 0.8) out.push({ key: `budget-all-${month}-${pct >= 1 ? 100 : 80}`, title: pct >= 1 ? 'Monthly budget exceeded' : `Monthly budget ${Math.round(pct * 100)}% used`, body: `${money(used, cur)} of ${money(s.globalCap, cur)}` });
+  const cap = effectiveCap(s);
+  if (cap) {
+    const used = spent.reduce((a, e) => a + e.amount, 0); const pct = used / cap;
+    if (pct >= 0.8) out.push({ key: `budget-all-${month}-${pct >= 1 ? 100 : 80}`, title: pct >= 1 ? 'Monthly budget exceeded' : `Monthly budget ${Math.round(pct * 100)}% used`, body: `${money(used, cur)} of ${money(cap, cur)}` });
   }
   return out;
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Pencil, X } from 'lucide-react';
+import { Check, Pencil, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -42,6 +42,17 @@ export function SavingsContributions({ goalId }: { goalId: string }) {
       </form> : <div className="flex items-center gap-3">
         <div className="flex-1 min-w-0"><p className="text-sm font-medium tabular-nums">{money(entry.amount, s.profile?.currency)}</p><p className="text-xs text-muted-foreground">{new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(`${entry.date}T12:00:00`))}</p></div>
         <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0" aria-label={`Edit contribution ${entry.date}`} title="Edit contribution" onClick={() => { setEditing(entry.id); setAmount(String(entry.amount)); setDate(entry.date); }}><Pencil size={16} /></Button>
+        <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0" aria-label={`Delete contribution ${entry.date}`} title="Delete contribution" onClick={() => {
+          if (!confirm('Delete this contribution? The amount comes off the goal and returns to your available balance.')) return;
+          const current = useLedger.getState();
+          const prev = { entries: current.entries, goals: current.goals };
+          // One store change keeps the entry list and the goal total consistent.
+          current.set({
+            entries: current.entries.filter((item) => item.id !== entry.id),
+            goals: current.goals.map((item) => (item.id === goalId ? { ...item, saved: Math.max(0, Math.round((item.saved - entry.amount) * 100) / 100) } : item)),
+          });
+          toast('Contribution deleted', { action: { label: 'Undo', onClick: () => useLedger.getState().set(prev) } });
+        }}><Trash2 size={16} /></Button>
       </div>}
     </div>)}
   </div>;
