@@ -16,3 +16,4 @@
 - Keep savings contribution editing in a focused component and update the linked entry and goal total in one store change; this keeps saved balances and transaction history consistent.
 - Track deleted record ids in the store (deletedIds) and merge cloud copies by id with those tombstones; mark unsynced device edits so they win at the next sync, and never push a cleared or different-account store over a user's cloud document.
 - Store dates as local yyyy-MM-dd via localDate() (never toISOString().slice), and keep JSON backups covering every user-entered store field through src/lib/backup.ts.
+- Build shareable summaries in src/lib/summary.ts (versioned JSON schema ledgerly.summary/v1 plus text/Markdown) and accept inbound links only through src/lib/deep-link.ts; links pre-fill forms for the user to confirm and never save records on their own.
