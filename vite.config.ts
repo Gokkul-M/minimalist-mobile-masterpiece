@@ -19,6 +19,8 @@ export default defineConfig({
       outDir: ".output/public",
       workbox: {
         navigateFallback: null,
+        // Store screenshots are only for install prompts; don't download them for offline use.
+        globIgnores: ["**/screenshots/**", "**/.well-known/**"],
         runtimeCaching: [
           { urlPattern: ({ request, url }) => request.mode === "navigate" && url.pathname !== "/~oauth", handler: "NetworkFirst", options: { cacheName: "ledgerly-pages", expiration: { maxEntries: 30 } } },
           { urlPattern: ({ request, url }) => url.origin === self.location.origin && ["script", "style", "font", "image"].includes(request.destination), handler: "CacheFirst", options: { cacheName: "ledgerly-assets", expiration: { maxEntries: 100 } } },

@@ -37,7 +37,8 @@ export function parseIncoming(search: string, pages: readonly string[]): Incomin
   if (action === 'qr') return { kind: 'qr' };
   const summary = clean(q.get('summary'), 10).toLowerCase() as SummaryPeriod;
   if (PERIODS.includes(summary)) return { kind: 'summary', period: summary };
-  if (q.has('share')) {
+  // The PWA/Android share target sends title, text and url without a marker, so `text` or `url` alone also counts.
+  if (q.has('share') || ((q.has('text') || q.has('url')) && !q.has('add'))) {
     const title = clean(q.get('title'));
     const text = clean(q.get('text'), 300);
     const url = clean(q.get('url'), 300);

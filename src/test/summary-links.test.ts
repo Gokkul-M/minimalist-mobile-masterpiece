@@ -64,6 +64,8 @@ describe('deep links', () => {
     expect(parseIncoming('?share=1&text=coffee%204.5%20yesterday', PAGES)).toEqual({ kind: 'add', type: 'expense', draft: { quick: 'coffee 4.5 yesterday' } });
     const long = parseIncoming(`?share=1&title=Order&text=${'a'.repeat(100)}&url=https://shop.example/1`, PAGES);
     expect(long).toMatchObject({ kind: 'add', draft: { title: 'Order' } });
+    // Android share sheet (no share=1 marker)
+    expect(parseIncoming('?title=&text=auto%2090', PAGES)).toEqual({ kind: 'add', type: 'expense', draft: { quick: 'auto 90' } });
   });
   it('opens actions, pages and summaries and ignores unknown links', () => {
     expect(parseIncoming('?action=scan', PAGES)).toEqual({ kind: 'scan' });

@@ -67,6 +67,16 @@ export function mergeSnapshots(local: Snapshot, cloud: Snapshot, preferLocal = f
   return out;
 }
 
+let paused = false;
+/** Stop all uploads (used while an account is being deleted, so nothing re-creates the cloud copy). */
+export function pauseSync(value: boolean) {
+  paused = value;
+}
+/** Forget this device's unsynced-changes marker for an account. */
+export function clearPending(uid: string) {
+  storage.del(pendingKey(uid));
+}
+
 let flushNow: (() => Promise<void>) | null = null;
 /** Push any pending change to the cloud right away (used before signing out). Resolves within `timeoutMs`. */
 export async function flushSync(timeoutMs = 4000) {
@@ -106,7 +116,7 @@ export async function startSync(uid: string, email: string, onError: (msg: strin
   const push = async () => {
     // Never upload a cleared device (log out / delete all) or another account's data over this user's copy.
     const p = useLedger.getState().profile;
-    if (stopped || !p || p.email !== email) return;
+    if (paused || stopped || !p || p.email !== email) return;
     try {
       await setDoc(ref, { ...pick(), updatedAt: Date.now() });
       storage.del(pendingKey(uid));
