@@ -1,0 +1,18 @@
+- [x] Build local-first profile entry, dashboard, transactions, analytics, budgets, savings, investments, recurring, insights, and settings.
+- [x] Add quick entry, local persistence, import/export, theme, and offline install support.
+- [x] Verify mobile and desktop interaction flows.
+- [x] Add analytical charts and meaningful gain/loss summaries to Savings, Expenses, Investments, and Recurring.
+- [x] Verify charts and summaries with real local entries on mobile and desktop.
+- [x] Replace the decorative home card with vertically scrolling, animated glass cards without a visible scrollbar.
+- [x] Make four home cards rotate as a layered stack when scrolled, moving the front card behind the last.
+- [x] Calculate the main money card from cash, savings, investments, other assets, and borrowing without double-counting transfers.
+- [x] Hide vertical scrollbars throughout the application while keeping scrolling usable.
+- [x] Add Borrows (repay month) and Loans (EMI date, early payoff plan) pages.
+- [x] Connect Firebase: email/password login, cloud data sync (upload local data on first login), device reminders.
+- [x] Borrows/loans editing, history, prepay; Assets page; investment tips + live prices; 44px budget dropdown.
+- [x] Align every non-home page with the homepage's gradient header, overlapping sheet, spacing, and title hierarchy.
+- [x] Replace the Expenses all-category list with a filterable, zoomable multi-line chart.
+- [x] Make expense analytics zoom through hourly, daily, weekly, monthly, and yearly views with refined line styling.
+- [x] Add a first-use guided tour, branded loading feedback, and consistent page transitions.
+- [x] Make recorded savings contributions editable and verify updated totals.
+- [x] Restyle expense category analytics as an accessible, unboxed spending-trend chart.
